@@ -14,9 +14,20 @@ jobs:
     runs-on: windows-2025
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: 'recursive'
+
+      # Windows Apps' python.exe alias is an unstat-able reparse point that
+      # makes @actions/exec (used by install-qt-action) log spurious EACCES
+      # warnings while scanning PATH. setup-python provides the real python.exe.
+      - name: Remove WindowsApps alias from PATH
+        shell: pwsh
+        run: |
+          $windowsApps = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps'
+          $entries = $env:PATH -split ';' |
+            Where-Object { $_.TrimEnd('\') -ine $windowsApps.TrimEnd('\') }
+          "PATH=$($entries -join ';')" >> $env:GITHUB_ENV
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -59,7 +70,7 @@ jobs:
         working-directory: ./taiga
         run: .\scripts\deploy.ps1 -Preset msvc-x64 -Config RelWithDebInfo
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         name: Upload artifact
         with:
           name: taiga-v2-msvc-x64
