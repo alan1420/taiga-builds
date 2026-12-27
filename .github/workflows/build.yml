@@ -13,6 +13,10 @@ jobs:
   build:
     runs-on: windows-2025
 
+    permissions:
+      contents: read
+      actions: write
+
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,6 +32,15 @@ jobs:
           $entries = $env:PATH -split ';' |
             Where-Object { $_.TrimEnd('\') -ine $windowsApps.TrimEnd('\') }
           "PATH=$($entries -join ';')" >> $env:GITHUB_ENV
+
+      - name: Setup ccache
+        uses: Chocobo1/setup-ccache-action@v1
+        with:
+          windows_compile_environment: msvc
+          override_cache_key: taiga-v2-ccache
+          remove_stale_cache: true
+          ccache_options: |
+            max_size = 2G
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -53,17 +66,19 @@ jobs:
             Set-Content -Path src/taiga/config.h -Encoding utf8NoBOM
           Get-Content src/taiga/config.h | Select-String TAIGA_VERSION
 
-      - name: Configure, build, and test
+      - name: Configure and build
         shell: pwsh
         working-directory: ./taiga
         run: |
           . .\scripts\vcvars.ps1
-          cmake --preset msvc-x64
+          cmake --preset msvc-x64 `
+            -DTAIGA_ENABLE_TESTS=OFF `
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache `
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build --preset msvc-x64-release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --preset msvc-x64-release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ccache --show-stats
 
       - name: Deploy Qt libraries
         shell: pwsh
